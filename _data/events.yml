@@ -898,7 +898,7 @@
   address: Dynatrace, Am Fünfundzwanziger Turm 20, 4020 Linz 
   event_link: 'https://www.meetup.com/cloud-native-linz/events/317302830'
   registrations: ''
-  participants: ''
+  participants: '35'
   talks:
   - speaker: David Hondl
     image: "/images/speakers/david-hondl.jpg"
