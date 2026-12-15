@@ -6,6 +6,9 @@
 		"dockerfile": "Dockerfile"
 	},
 
+	// Match host ownership for bind mounts in rootless Podman.
+	"runArgs": ["--userns=keep-id"],
+
 	// Features removed - github-cli installed via Dockerfile for Alpine compatibility
 
 	// Use 'forwardPorts' to make a list of ports inside the container available locally.

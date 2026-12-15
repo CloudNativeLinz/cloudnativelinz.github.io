@@ -25,6 +25,16 @@ This site is built with Jekyll.
 
 The easiest setup is GitHub Codespaces or VS Code Dev Containers, where tooling is preconfigured.
 
+The checked-in [devcontainer configuration](.devcontainer/devcontainer.json)
+targets rootless Podman. Set `dev.containers.dockerPath` to `podman` in your
+local VS Code settings. The `--userns=keep-id` run argument aligns host and
+container user IDs so the non-root `vscode` user can manage files in the
+mounted workspace. After changing this setting, run **Dev Containers: Rebuild
+Container**; restarting a terminal does not update the container's user mapping.
+
+For Docker or GitHub Codespaces, remove the Podman-specific `runArgs` entry
+from the devcontainer configuration first.
+
 Run locally:
 
 ```bash
