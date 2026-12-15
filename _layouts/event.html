@@ -44,7 +44,7 @@ layout: default
         <h1>{{ page.title }}</h1>
         {% assign event_abstract = page.abstract | default: '' | strip %}
         {% if event_abstract != '' %}
-          <div class="event-abstract">{{ event_abstract | markdownify }}</div>
+          <div class="event-abstract">{{ event_abstract | markdownify | sanitize_markdown_html }}</div>
         {% endif %}
         {% if page.participants and page.participants != '' %}
           <p class="event-attendance">Participants: {{ page.participants }}</p>
@@ -145,11 +145,11 @@ layout: default
                 {% if talk_abstract != '' or talk_bio != '' %}
                   <div class="session-description">
                     {% if talk_abstract != '' %}
-                      {{ talk_abstract | markdownify }}
+                      {{ talk_abstract | markdownify | sanitize_markdown_html }}
                     {% endif %}
                     {% if talk_bio != '' %}
                       <h4>About {{ talk.speaker | escape }}</h4>
-                      {{ talk_bio | markdownify }}
+                      {{ talk_bio | markdownify | sanitize_markdown_html }}
                     {% endif %}
                   </div>
                 {% endif %}

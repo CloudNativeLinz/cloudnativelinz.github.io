@@ -18,6 +18,7 @@ FAKE_GENERATOR = """#!/usr/bin/env python3
 import argparse
 import json
 import os
+import subprocess
 from datetime import date
 from pathlib import Path
 
@@ -55,9 +56,18 @@ for event in current:
             f"generated {event_id}{suffix}".encode()
         )
 with open(os.environ["FAKE_GENERATOR_LOG"], "a") as log:
+    credential_check = subprocess.run(
+        ["git", "-C", args.site_root, "config", "--local", "--get-all",
+         "http.https://github.com/.extraheader"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
     log.write(json.dumps({
         "base": base_text,
         "current": current_text,
+        "credential_config": credential_check.stdout,
+        "has_token_env": any(os.environ.get(key) for key in ("GH_TOKEN", "GITHUB_TOKEN")),
         "generated": generated,
         "today": args.today,
     }) + "\\n")
@@ -259,6 +269,30 @@ class EventImageWorkflowTests(unittest.TestCase):
 
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual(baseline_path.read_text(), before)
+
+    def test_generator_cannot_read_checkout_credentials_or_token_environment(self):
+        original = [{"id": 52, "title": "Old", "date": "2026-11-25"}]
+        self._seed(original)
+        self._push_events(
+            [{"id": 52, "title": "New", "date": "2026-11-25"}],
+            "Change event",
+        )
+        credential_key = "http.https://github.com/.extraheader"
+        checkout_credential = "AUTHORIZATION: basic checkout-secret"
+        self._git("config", "--local", credential_key, checkout_credential)
+
+        result = self._run_update(
+            {"GH_TOKEN": "gh-secret", "GITHUB_TOKEN": "github-secret"}
+        )
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        generator_call = self._generator_calls()[0]
+        self.assertEqual(generator_call["credential_config"], "")
+        self.assertFalse(generator_call["has_token_env"])
+        restored = self._git(
+            "config", "--local", "--get-all", credential_key
+        ).stdout.strip()
+        self.assertEqual(restored, checkout_credential)
 
     def test_invalid_baseline_fails_without_running_generator(self):
         events = [{"id": 52, "title": "Current", "date": "2026-11-25"}]
