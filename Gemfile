@@ -8,6 +8,7 @@ gem "jekyll-feed" # Create an Atom feed using the official Jekyll feed gem
 gem "jekyll-seo-tag"
 gem "jekyll-redirect-from" # https://stackoverflow.com/questions/31166747/jekyll-default-page
 gem "jekyll-datapage-generator"
+gem "sanitize", "~> 7.0"
 
 # jekyll-sass-converter 3.x uses sass-embedded (Dart Sass)
 gem "jekyll-sass-converter", "~> 3.0"
