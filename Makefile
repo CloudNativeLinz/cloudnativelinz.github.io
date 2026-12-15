@@ -32,10 +32,13 @@ lint: setup-python
 	@ruby -cw _plugins/datapage_redirect_generator.rb
 
 # Run tests, regenerate the calendar, and build the site
-test: test-python calendar build
+test: test-python test-ruby calendar build
 
 test-python: setup-python
 	@$(PYTHON) -m unittest discover -s tests -v
+
+test-ruby:
+	@bundle exec ruby tests/sanitize_markdown_test.rb
 
 # Run all validation used by CI
 check: lint test
@@ -79,5 +82,5 @@ $(VENV)/.requirements-installed: requirements.txt
 	@touch $@
 	@echo "Python environment ready!"
 
-.PHONY: all build lint test test-python check serve serve-livereload serve-windows calendar setup-python run clean install
+.PHONY: all build lint test test-python test-ruby check serve serve-livereload serve-windows calendar setup-python run clean install
 

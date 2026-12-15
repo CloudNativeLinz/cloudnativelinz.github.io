@@ -82,6 +82,25 @@ def _run_generator(
     with tempfile.TemporaryDirectory(prefix="website-events-") as directory:
         base_file = Path(directory) / "base-events.yml"
         base_file.write_bytes(baseline_data)
+        credential_key = "http.https://github.com/.extraheader"
+        credential_result = git(
+            repo, "config", "--local", "--get-all", credential_key, check=False
+        )
+        if credential_result.returncode not in (0, 1):
+            raise UpdateError("Could not inspect checkout credentials before image generation.")
+        credentials = credential_result.stdout.splitlines()
+        if credentials:
+            # Do not expose checkout's write credential to the third-party generator.
+            git(repo, "config", "--local", "--unset-all", credential_key)
+
+        generator_env = os.environ.copy()
+        for key in list(generator_env):
+            if (
+                key in {"GH_TOKEN", "GITHUB_TOKEN", "GIT_CONFIG_COUNT", "GIT_CONFIG_PARAMETERS"}
+                or key.startswith(("GIT_CONFIG_KEY_", "GIT_CONFIG_VALUE_"))
+            ):
+                generator_env.pop(key)
+
         command = [
             str(generator),
             "website-images",
@@ -96,7 +115,13 @@ def _run_generator(
             "--today",
             today.isoformat(),
         ]
-        subprocess.run(command, cwd=generator_root, check=True)
+        try:
+            subprocess.run(command, cwd=generator_root, env=generator_env, check=True)
+        finally:
+            if credentials:
+                git(repo, "config", "--local", "--unset-all", credential_key, check=False)
+                for credential in credentials:
+                    git(repo, "config", "--local", "--add", credential_key, credential)
 
 
 def _set_baseline(repo: Path, object_id: str) -> None:
