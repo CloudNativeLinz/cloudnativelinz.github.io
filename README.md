@@ -144,6 +144,44 @@ allow the bot push under the existing policy, and rerun the workflow on
 valid `.github/event-images-baseline` before rerunning rather than replacing it
 with the current event-data hash, which could skip pending image changes.
 
+### Syncing events to ocgroups.dev and Meetup
+
+`_data/events.yml` is the only place to add or edit an event. After each
+successful deploy, the **Sync events to OCG and Meetup** workflow
+(`.github/workflows/sync-events.yml`) handles the rest for upcoming events:
+
+- **ocgroups.dev** is synced automatically. The workflow logs in to the OCG
+  organizer dashboard as a bot account, creates and publishes new events,
+  updates changed ones, and writes the public link back as `ocg_link`. The site
+  uses `ocg_link` for RSVP until a Meetup link exists.
+- **Meetup** has no API on our plan, so the workflow opens a `meetup-sync`
+  issue per event that needs creating or editing. Run `/sync-meetup <id>` in
+  Claude Code: it fills in Meetup's form in your own signed-in Chrome, asks
+  before publishing, records `event_link`, and opens a PR. The issue closes on
+  its own after that PR is deployed.
+
+Optional event fields: `ends_at: '21:00'` (default is three hours after
+`doors_open`) and `sync_skip: [meetup]` or `sync_skip: [ocg]` to keep an event
+off a platform. `.github/event-sync-state.json` records what was last sent to
+each platform; don't edit it by hand.
+
+ocgroups.dev only supports Linux Foundation SSO, so the workflow reuses an
+organizer's browser session. To set it up, or when an "Event sync failed" issue
+says the session expired:
+
+1. Open a private browser window, sign in to <https://ocgroups.dev> with an
+   account that organizes the Cloud Native Linz group.
+2. In the browser's developer tools, under Application (Chrome) or Storage
+   (Firefox) → Cookies → `https://ocgroups.dev`, copy the value of the `id`
+   cookie.
+3. Save it as the repository secret `OCG_SESSION`:
+   `gh secret set OCG_SESSION -R CloudNativeLinz/cloudnativelinz.github.io`
+4. Close the window **without signing out**: signing out ends that session.
+
+OCG ends a session after 7 idle days; the workflow runs daily, which keeps it
+alive. Changes made directly on OCG are overwritten on the next change to that
+event in `_data/events.yml`.
+
 ## Event URL Redirects
 
 Event pages use stable slugs to avoid broken links when titles change.
