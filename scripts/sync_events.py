@@ -116,8 +116,10 @@ def image_url(event: dict) -> str:
 
 
 def meetup_link(event: dict) -> str:
-    link = str(event.get("event_link") or "")
-    return link if "meetup.com" in link else ""
+    link = str(event.get("event_link") or "").strip()
+    url = urllib.parse.urlparse(link)
+    is_meetup = url.scheme == "https" and url.hostname in ("www.meetup.com", "meetup.com")
+    return link if is_meetup else ""
 
 
 def describe(event: dict) -> str:

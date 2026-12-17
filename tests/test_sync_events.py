@@ -93,6 +93,13 @@ class SyncEventsTests(unittest.TestCase):
              "venue_zip_code": "4061", "venue_city": "Pasching"},
         )
 
+    def test_meetup_link_checks_the_host(self):
+        link = "https://www.meetup.com/cloud-native-linz/events/1/"
+        self.assertEqual(sync_events.meetup_link({"event_link": link}), link)
+        for other in ("https://evil.example/meetup.com/x", "https://meetup.com.evil.example/",
+                      "http://www.meetup.com/cloud-native-linz/events/1/", ""):
+            self.assertEqual(sync_events.meetup_link({"event_link": other}), "")
+
     def test_set_event_field_only_touches_one_event(self):
         text = sync_events.EVENTS_FILE.read_text(encoding="utf-8")
         updated = sync_events.set_event_field(text, 2, "ocg_link", "https://x/1")
