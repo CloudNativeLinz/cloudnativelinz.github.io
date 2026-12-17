@@ -917,3 +917,25 @@
     abstract: 'AI workloads introduce cost patterns that are easy to miss: cross-zone traffic, data duplication, checkpoint retention, logging volume, storage tiers, and inefficient orchestration. This talk breaks down where those costs hide and how to reason about them in cloud-native environments.'
     bio: 'Georg Hennerbichler built his career across Austrian startups before spending more than seven years at Amazon, where he worked on large-scale infrastructure, scaling, and optimization challenges. Today, he is Director of Engineering at Suiteify, leading SaaS products in HR and Payroll. Lizrd grew out of a very personal problem: not having enough transparency into where cloud spend was being wasted, which optimizations actually mattered, and how to prioritize them with confidence.'
   slug: november-2026-save-the-date
+
+- id: 53
+  title: '17 February 2027 - Save the Date'
+  date: '2027-02-17'
+  doors_open: '17:30'
+  host: TGW Logistics Group
+  address: Ludwig Szinicz Straße 3, 4614 Marchtrenk
+  event_link: ''
+  registrations: ''
+  participants: ''
+  slug: february-2027-edition
+
+- id: 54
+  title: '31 March 2027 - Save the Date'
+  date: '2027-03-31'
+  doors_open: '17:30'
+  host: ENGEL
+  address: Ludwig-Engel-Straße 1, 4311 Schwertberg
+  event_link: ''
+  registrations: ''
+  participants: ''
+  slug: march-2027-edition
