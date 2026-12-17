@@ -165,10 +165,22 @@ Optional event fields: `ends_at: '21:00'` (default is three hours after
 off a platform. `.github/event-sync-state.json` records what was last sent to
 each platform; don't edit it by hand.
 
-One-time setup: create an OCG account for the bot, add it as an organizer of
-the Cloud Native Linz group, and store its credentials as the repository
-secrets `OCG_USERNAME` and `OCG_PASSWORD`. Changes made directly on OCG are
-overwritten on the next change to that event in `_data/events.yml`.
+ocgroups.dev only supports Linux Foundation SSO, so the workflow reuses an
+organizer's browser session. To set it up, or when an "Event sync failed" issue
+says the session expired:
+
+1. Open a private browser window, sign in to <https://ocgroups.dev> with an
+   account that organizes the Cloud Native Linz group.
+2. In the browser's developer tools, under Application (Chrome) or Storage
+   (Firefox) → Cookies → `https://ocgroups.dev`, copy the value of the `id`
+   cookie.
+3. Save it as the repository secret `OCG_SESSION`:
+   `gh secret set OCG_SESSION -R CloudNativeLinz/cloudnativelinz.github.io`
+4. Close the window **without signing out**: signing out ends that session.
+
+OCG ends a session after 7 idle days; the workflow runs daily, which keeps it
+alive. Changes made directly on OCG are overwritten on the next change to that
+event in `_data/events.yml`.
 
 ## Event URL Redirects
 

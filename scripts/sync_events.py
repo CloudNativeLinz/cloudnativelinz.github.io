@@ -17,7 +17,6 @@ from __future__ import annotations
 
 import argparse
 import hashlib
-import http.cookiejar
 import json
 import os
 import re
@@ -43,6 +42,11 @@ OCG_URL = "https://ocgroups.dev"
 OCG_GROUP_PATH = "/cncf/group/cloud-native-linz"
 OCG_GROUP_ID = "ee51bb85-ad5a-551a-ae67-77e6b165d9a0"
 OCG_CATEGORY = "Meetup"
+OCG_SESSION_COOKIE = "id"
+SESSION_EXPIRED = (
+    "The OCG session expired or was signed out. Sign in to ocgroups.dev, copy the "
+    "'id' cookie, and update the OCG_SESSION repository secret (see README)."
+)
 
 MEETUP_GROUP_URL = "https://www.meetup.com/cloud-native-linz"
 MEETUP_LABEL = "meetup-sync"
@@ -222,11 +226,14 @@ def ocg_form(event: dict, category_id: str) -> list[tuple[str, str]]:
 class OcgClient:
     """Minimal session client for the OCG organizer dashboard."""
 
-    def __init__(self, base_url: str = OCG_URL):
+    def __init__(self, session: str, base_url: str = OCG_URL):
+        # ocgroups.dev only offers Linux Foundation SSO, so the workflow reuses a
+        # browser session. OCG expires sessions after 7 idle days; every run renews it.
+        value = session.strip().removeprefix(f"{OCG_SESSION_COOKIE}=").strip()
+        if not re.fullmatch(r"[\w.~+/=-]+", value):
+            raise SyncError("OCG_SESSION does not look like an OCG session cookie value.")
+        self.cookie = f"{OCG_SESSION_COOKIE}={value}"
         self.base_url = base_url
-        self.opener = urllib.request.build_opener(
-            urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar())
-        )
 
     def request(self, method: str, path: str, form=None) -> tuple[int, dict, bytes]:
         data = urllib.parse.urlencode(form).encode() if form is not None else None
@@ -234,21 +241,21 @@ class OcgClient:
         req.add_header("Origin", self.base_url)
         req.add_header("Referer", self.base_url + "/dashboard/group")
         req.add_header("User-Agent", "cloudnativelinz-event-sync")
+        req.add_header("Cookie", self.cookie)
         if data is not None:
             req.add_header("Content-Type", "application/x-www-form-urlencoded")
         try:
-            with self.opener.open(req, timeout=30) as resp:
+            with urllib.request.urlopen(req, timeout=30) as resp:
+                if urllib.parse.urlparse(resp.geturl()).path == "/log-in":
+                    raise SyncError(SESSION_EXPIRED)
                 return resp.status, dict(resp.headers), resp.read()
         except urllib.error.HTTPError as err:
             body = err.read().decode(errors="replace")[:500]
             raise SyncError(f"OCG {method} {path} failed with {err.code}: {body}") from err
 
-    def log_in(self, username: str, password: str, group_id: str = OCG_GROUP_ID) -> None:
-        self.request("GET", "/log-in")
-        self.request("POST", "/log-in", {"username": username, "password": password})
-        _, _, body = self.request("GET", "/dashboard/group")
-        if b'name="password"' in body:
-            raise SyncError("OCG log-in failed; check OCG_USERNAME and OCG_PASSWORD.")
+    def select_group(self, group_id: str = OCG_GROUP_ID) -> None:
+        """Check the session is still signed in and pick the Cloud Native Linz group."""
+        self.request("GET", "/dashboard/group")
         self.request("PUT", f"/dashboard/group/{group_id}/select")
 
     def category_id(self, name: str = OCG_CATEGORY) -> str:
@@ -436,11 +443,10 @@ def main() -> int:
 
     try:
         if args.command == "ocg":
-            username, password = os.environ.get("OCG_USERNAME"), os.environ.get("OCG_PASSWORD")
-            if not username or not password:
-                raise SyncError("Set OCG_USERNAME and OCG_PASSWORD.")
-            client = OcgClient()
-            client.log_in(username, password)
+            if not os.environ.get("OCG_SESSION"):
+                raise SyncError("Set the OCG_SESSION repository secret (see README).")
+            client = OcgClient(os.environ["OCG_SESSION"])
+            client.select_group()
             state = load_state()
             try:
                 changes = sync_ocg(client, load_events(), state, today)

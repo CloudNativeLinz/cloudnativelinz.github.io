@@ -8,6 +8,9 @@ on:
     workflows: ["Deploy Jekyll site to Pages"]
     types: [completed]
     branches: [main]
+  # Daily run keeps the OCG session alive (it expires after 7 idle days)
+  schedule:
+    - cron: '17 5 * * *'
   workflow_dispatch:
 
 concurrency:
@@ -16,7 +19,7 @@ concurrency:
 
 jobs:
   sync:
-    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -40,8 +43,7 @@ jobs:
 
       - name: Sync events to OCG
         env:
-          OCG_USERNAME: ${{ secrets.OCG_USERNAME }}
-          OCG_PASSWORD: ${{ secrets.OCG_PASSWORD }}
+          OCG_SESSION: ${{ secrets.OCG_SESSION }}
         run: python scripts/sync_events.py ocg
 
       - name: Commit OCG links and sync state
