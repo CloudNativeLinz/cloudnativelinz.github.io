@@ -47,7 +47,7 @@ OCG_CATEGORY = "Meetup"
 OCG_TIME_FORMAT = "%Y-%m-%dT%H:%M:%S"
 # Organizers can change the seats (or add more ticket types) in OCG; updates keep them
 OCG_TICKET_TITLE = "General admission"
-OCG_TICKET_SEATS = 100
+OCG_TICKET_SEATS = 40
 OCG_SESSION_COOKIE = "id"
 SESSION_EXPIRED = (
     "The OCG session expired or was signed out. Sign in to ocgroups.dev, copy the "

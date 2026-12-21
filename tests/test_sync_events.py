@@ -179,7 +179,7 @@ class SyncEventsTests(unittest.TestCase):
         form = client.created[0]
         self.assertEqual(form["ticket_types_present"], "true")
         self.assertEqual(form["ticket_types[0][price_windows][0][amount_minor]"], "0")
-        self.assertEqual(form["ticket_types[0][seats_total]"], "100")
+        self.assertEqual(form["ticket_types[0][seats_total]"], "40")
 
     def test_ocg_update_sends_back_what_organizers_manage_in_ocg(self):
         client, state = FakeOcg(), {}

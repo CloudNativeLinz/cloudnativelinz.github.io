@@ -154,7 +154,7 @@ successful deploy, the **Sync events to OCG and Meetup** workflow
   organizer dashboard with an organizer's session, creates and publishes new
   events, updates changed ones, and writes the public link back as `ocg_link`.
   The site and the calendar use `ocg_link` for RSVP until a Meetup link exists.
-  New events get one free "General admission" ticket type with 100 seats, so
+  New events get one free "General admission" ticket type with 40 seats, so
   registration opens right away; change the seats or add ticket types in OCG.
 - **Meetup** has no API on our plan, so the workflow opens a `meetup-sync`
   issue per event that needs creating or editing. Run `/sync-meetup <id>` in
