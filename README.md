@@ -150,10 +150,12 @@ with the current event-data hash, which could skip pending image changes.
 successful deploy, the **Sync events to OCG and Meetup** workflow
 (`.github/workflows/sync-events.yml`) handles the rest for upcoming events:
 
-- **ocgroups.dev** is synced automatically. The workflow logs in to the OCG
-  organizer dashboard as a bot account, creates and publishes new events,
-  updates changed ones, and writes the public link back as `ocg_link`. The site
-  uses `ocg_link` for RSVP until a Meetup link exists.
+- **ocgroups.dev** is synced automatically. The workflow uses the OCG
+  organizer dashboard with an organizer's session, creates and publishes new
+  events, updates changed ones, and writes the public link back as `ocg_link`.
+  The site and the calendar use `ocg_link` for RSVP until a Meetup link exists.
+  New events get one free "General admission" ticket type with 100 seats, so
+  registration opens right away; change the seats or add ticket types in OCG.
 - **Meetup** has no API on our plan, so the workflow opens a `meetup-sync`
   issue per event that needs creating or editing. Run `/sync-meetup <id>` in
   Claude Code: it fills in Meetup's form in your own signed-in Chrome, asks
@@ -179,8 +181,16 @@ says the session expired:
 4. Close the window **without signing out**: signing out ends that session.
 
 OCG ends a session after 7 idle days; the workflow runs daily, which keeps it
-alive. Changes made directly on OCG are overwritten on the next change to that
-event in `_data/events.yml`.
+alive.
+
+The sync owns an OCG event's name, description, category, type, times, banner,
+Meetup link and venue: edits to those in OCG are overwritten on the next change
+to that event in `_data/events.yml`. Everything else set in OCG (ticket types,
+sessions, hosts, speakers, sponsors, tags, registration settings) is kept.
+
+To check what a run would do without changing anything, start the workflow from
+the Actions tab with **dry_run** ticked (the default for manual runs), or run
+`OCG_SESSION=... python scripts/sync_events.py --dry-run ocg` locally.
 
 ## Event URL Redirects
 

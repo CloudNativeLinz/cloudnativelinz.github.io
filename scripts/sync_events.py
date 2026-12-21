@@ -3,7 +3,9 @@
 `_data/events.yml` is the single source of truth.
 
 * OCG (ocgroups.dev) has no public API, but its organizer dashboard is plain
-  form posts, so `ocg` creates and updates events there as a bot account.
+  form posts, so `ocg` creates and updates events there with an organizer's
+  session. Updates send back what organizers manage in OCG (sessions, hosts,
+  speakers, sponsors, ...), because OCG empties whatever an update leaves out.
 * Meetup only offers an API on Pro, so `meetup-issues` opens one GitHub issue
   per event that needs creating or editing on Meetup. The `/sync-meetup`
   Claude Code skill fills in Meetup's form in the organizer's own browser and
@@ -42,6 +44,10 @@ OCG_URL = "https://ocgroups.dev"
 OCG_GROUP_PATH = "/cncf/group/cloud-native-linz"
 OCG_GROUP_ID = "ee51bb85-ad5a-551a-ae67-77e6b165d9a0"
 OCG_CATEGORY = "Meetup"
+OCG_TIME_FORMAT = "%Y-%m-%dT%H:%M:%S"
+# Organizers can change the seats (or add more ticket types) in OCG; updates keep them
+OCG_TICKET_TITLE = "General admission"
+OCG_TICKET_SEATS = 100
 OCG_SESSION_COOKIE = "id"
 SESSION_EXPIRED = (
     "The OCG session expired or was signed out. Sign in to ocgroups.dev, copy the "
@@ -206,6 +212,7 @@ def write_event_field(event_id: int, key: str, value: str, path: Path = EVENTS_F
 
 
 def ocg_form(event: dict, category_id: str) -> list[tuple[str, str]]:
+    """The fields this sync owns; its fingerprint decides when to update OCG."""
     start, end = schedule(event)
     fields = {
         "name": str(event["title"]),
@@ -213,8 +220,8 @@ def ocg_form(event: dict, category_id: str) -> list[tuple[str, str]]:
         "category_id": category_id,
         "kind_id": "virtual" if event.get("host") == "online" else "in-person",
         "timezone": TIMEZONE,
-        "starts_at": start.strftime("%Y-%m-%dT%H:%M:%S"),
-        "ends_at": end.strftime("%Y-%m-%dT%H:%M:%S"),
+        "starts_at": start.strftime(OCG_TIME_FORMAT),
+        "ends_at": end.strftime(OCG_TIME_FORMAT),
         "banner_url": image_url(event),
         "meetup_url": meetup_link(event),
     }
@@ -223,6 +230,98 @@ def ocg_form(event: dict, category_id: str) -> list[tuple[str, str]]:
         fields["venue_country_code"] = "AT"
         fields["venue_country_name"] = "Austria"
     return [(key, value) for key, value in fields.items() if value]
+
+
+def ocg_ticket_fields() -> list[tuple[str, str]]:
+    """One free ticket type: OCG keeps registration closed for events without one."""
+    prefix = "ticket_types[0]"
+    return [
+        ("ticket_types_present", "true"),
+        (f"{prefix}[title]", OCG_TICKET_TITLE),
+        (f"{prefix}[active]", "true"),
+        (f"{prefix}[order]", "1"),
+        (f"{prefix}[seats_total]", str(OCG_TICKET_SEATS)),
+        (f"{prefix}[price_windows][0][amount_minor]", "0"),
+    ]
+
+
+# Fields of an existing OCG event that organizers manage in OCG. OCG's update
+# replaces them with the payload, and empties them when they are missing, so an
+# update sends them back unchanged. Ticket types, labels, organizers and
+# registration questions are kept by OCG on its own when they are left out.
+OCG_KEPT_FIELDS = (
+    "attendee_approval_required", "banner_dark_url", "banner_mobile_dark_url",
+    "banner_mobile_url", "cfs_description", "cfs_enabled", "description_short",
+    "event_reminder_enabled", "latitude", "logo_dark_url", "logo_url", "longitude",
+    "luma_url", "meeting_join_instructions", "meeting_join_url", "meeting_recording_published",
+    "meeting_recording_requested", "meeting_recording_url", "meeting_requested",
+    "test_event", "venue_state_name", "waitlist_enabled",
+)
+OCG_KEPT_TIMES = ("cfs_ends_at", "cfs_starts_at", "registration_ends_at", "registration_starts_at")
+OCG_KEPT_LISTS = ("meeting_hosts", "photos_urls", "tags")
+OCG_SESSION_FIELDS = (
+    "cfs_submission_id", "description", "kind", "location", "meeting_join_instructions",
+    "meeting_join_url", "meeting_recording_published", "meeting_recording_url",
+    "meeting_requested", "name", "session_id",
+)
+
+
+def form_value(value: object) -> str:
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    return str(value)
+
+
+def ocg_kept_fields(details: dict) -> list[tuple[str, str]]:
+    """Turn an OCG event's `/details` JSON back into the form fields it was saved from."""
+    zone = ZoneInfo(details.get("timezone") or TIMEZONE)
+
+    def local(seconds: int) -> str:
+        return datetime.fromtimestamp(seconds, zone).strftime(OCG_TIME_FORMAT)
+
+    details = details | {
+        "logo_url": details.get("custom_logo_url"),
+        "logo_dark_url": details.get("custom_logo_dark_url"),
+    }
+    fields = [(key, form_value(details[key])) for key in OCG_KEPT_FIELDS
+              if details.get(key) is not None and details[key] != ""]
+    fields += [(key, local(details[key])) for key in OCG_KEPT_TIMES if details.get(key)]
+    if details.get("meeting_provider"):
+        fields.append(("meeting_provider_id", form_value(details["meeting_provider"])))
+    for key in OCG_KEPT_LISTS:
+        fields += [(f"{key}[{i}]", value) for i, value in enumerate(details.get(key) or [])]
+
+    fields += [(f"hosts[{i}]", host["user_id"]) for i, host in enumerate(details.get("hosts") or [])]
+    for i, speaker in enumerate(details.get("speakers") or []):
+        fields += [(f"speakers[{i}][user_id]", speaker["user_id"]),
+                   (f"speakers[{i}][featured]", form_value(bool(speaker.get("featured"))))]
+    for i, sponsor in enumerate(details.get("sponsors") or []):
+        fields += [(f"sponsors[{i}][group_sponsor_id]", sponsor["group_sponsor_id"]),
+                   (f"sponsors[{i}][level]", sponsor["level"])]
+
+    sessions = sorted(
+        (session for day in (details.get("sessions") or {}).values() for session in day),
+        key=lambda session: session["starts_at"],
+    )
+    for i, session in enumerate(sessions):
+        prefix = f"sessions[{i}]"
+        fields += [(f"{prefix}[{key}]", form_value(session[key])) for key in OCG_SESSION_FIELDS
+                   if session.get(key) is not None and session[key] != ""]
+        fields += [(f"{prefix}[{key}]", local(session[key]))
+                   for key in ("starts_at", "ends_at") if session.get(key)]
+        if session.get("meeting_provider"):
+            fields.append((f"{prefix}[meeting_provider_id]", form_value(session["meeting_provider"])))
+        fields += [(f"{prefix}[meeting_hosts][{j}]", host)
+                   for j, host in enumerate(session.get("meeting_hosts") or [])]
+        fields.append((f"{prefix}[label_ids_present]", "true"))
+        fields += [(f"{prefix}[label_ids][{j}]", label["event_label_id"])
+                   for j, label in enumerate(session.get("labels") or [])]
+        if not session.get("cfs_submission_id"):
+            for j, speaker in enumerate(session.get("speakers") or []):
+                fields += [(f"{prefix}[speakers][{j}][user_id]", speaker["user_id"]),
+                           (f"{prefix}[speakers][{j}][featured]",
+                            form_value(bool(speaker.get("featured"))))]
+    return fields
 
 
 class OcgClient:
@@ -236,8 +335,10 @@ class OcgClient:
             raise SyncError("OCG_SESSION does not look like an OCG session cookie value.")
         self.cookie = f"{OCG_SESSION_COOKIE}={value}"
         self.base_url = base_url
+        self._details: dict[str, dict] = {}
 
-    def request(self, method: str, path: str, form=None) -> tuple[int, dict, bytes]:
+    def request(self, method: str, path: str, form=None, expect: int = 200) -> tuple[dict, bytes]:
+        """Send one request; any status other than `expect` raises a SyncError."""
         data = urllib.parse.urlencode(form).encode() if form is not None else None
         req = urllib.request.Request(self.base_url + path, data=data, method=method)
         req.add_header("Origin", self.base_url)
@@ -248,78 +349,128 @@ class OcgClient:
             req.add_header("Content-Type", "application/x-www-form-urlencoded")
         try:
             with urllib.request.urlopen(req, timeout=30) as resp:
-                if urllib.parse.urlparse(resp.geturl()).path == "/log-in":
-                    raise SyncError(SESSION_EXPIRED)
-                return resp.status, dict(resp.headers), resp.read()
+                status, url = resp.status, resp.geturl()
+                headers = {key.lower(): value for key, value in resp.headers.items()}
+                body = resp.read()
         except urllib.error.HTTPError as err:
-            body = err.read().decode(errors="replace")[:500]
-            raise SyncError(f"OCG {method} {path} failed with {err.code}: {body}") from err
+            location = urllib.parse.urlparse(err.headers.get("Location") or "").path
+            if location == "/log-in":
+                raise SyncError(SESSION_EXPIRED) from err
+            text = err.read().decode(errors="replace")[:500]
+            raise SyncError(f"OCG {method} {path} failed with {err.code}: {text}") from err
+        if urllib.parse.urlparse(url).path == "/log-in":
+            raise SyncError(SESSION_EXPIRED)
+        if status != expect:
+            text = body.decode(errors="replace")[:500]
+            raise SyncError(f"OCG {method} {path} returned {status}, expected {expect}: {text}")
+        return headers, body
+
+    def json(self, path: str):
+        headers, body = self.request("GET", path)
+        if "application/json" not in headers.get("content-type", ""):
+            raise SyncError(f"OCG GET {path} did not return JSON.")
+        try:
+            return json.loads(body)
+        except ValueError as err:
+            raise SyncError(f"OCG GET {path} returned invalid JSON: {err}") from err
 
     def select_group(self, group_id: str = OCG_GROUP_ID) -> None:
         """Check the session is still signed in and pick the Cloud Native Linz group."""
         self.request("GET", "/dashboard/group")
-        self.request("PUT", f"/dashboard/group/{group_id}/select")
+        self.request("PUT", f"/dashboard/group/{group_id}/select", expect=204)
 
     def category_id(self, name: str = OCG_CATEGORY) -> str:
-        _, _, body = self.request("GET", "/dashboard/group/events/add")
+        _, body = self.request("GET", "/dashboard/group/events/add")
         options = re.findall(
             r'<option value="([0-9a-f-]{36})"[^>]*>\s*([^<]+?)\s*</option>', body.decode()
         )
         for option_id, option_name in options:
             if option_name.lower() == name.lower():
                 return option_id
-        if options:
-            return options[0][0]
-        raise SyncError("Could not find an event category on the OCG add-event form.")
+        found = ", ".join(option_name for _, option_name in options) or "none"
+        raise SyncError(
+            f"OCG has no {name!r} event category (found: {found}). "
+            f"Update OCG_CATEGORY in {Path(__file__).name} if it was renamed."
+        )
+
+    def details(self, event_id: str) -> dict:
+        if event_id not in self._details:
+            self._details[event_id] = self.json(f"/dashboard/group/events/{event_id}/details")
+        return self._details[event_id]
+
+    def find_event(self, marker: str) -> str | None:
+        """Id of an upcoming OCG event (draft or published) whose description has `marker`.
+
+        Finds an event created by a run whose state never reached `main`, so a
+        retry updates it instead of creating a second one.
+        """
+        _, body = self.request("GET", "/dashboard/group/events?events_tab=upcoming&limit=100")
+        ids = dict.fromkeys(re.findall(r"/dashboard/group/events/([0-9a-f-]{36})/update", body.decode()))
+        for event_id in ids:
+            details = self.details(event_id)
+            if not details.get("canceled") and marker in (details.get("description") or ""):
+                return event_id
+        return None
 
     def create(self, form: list[tuple[str, str]]) -> str:
-        _, headers, _ = self.request("POST", "/dashboard/group/events/add", form)
-        location = headers.get("hx-location") or headers.get("HX-Location") or ""
+        headers, _ = self.request("POST", "/dashboard/group/events/add", form, expect=201)
+        location = headers.get("hx-location", "")
         match = re.search(r"/events/([0-9a-f-]{36})/update", location)
         if not match:
             raise SyncError(f"OCG did not return the new event id (HX-Location: {location!r}).")
         return match.group(1)
 
     def update(self, event_id: str, form: list[tuple[str, str]]) -> None:
-        self.request("PUT", f"/dashboard/group/events/{event_id}/update", form)
+        self.request("PUT", f"/dashboard/group/events/{event_id}/update", form, expect=204)
+        self._details.pop(event_id, None)
 
     def publish(self, event_id: str) -> None:
-        self.request("PUT", f"/dashboard/group/events/{event_id}/publish")
+        self.request("PUT", f"/dashboard/group/events/{event_id}/publish", expect=204)
+        self._details.pop(event_id, None)
 
     def public_url(self, event_id: str) -> str:
-        _, _, body = self.request("GET", f"/dashboard/group/events/{event_id}/details")
-        slug = json.loads(body).get("slug")
+        slug = self.details(event_id).get("slug")
         if not slug:
             raise SyncError(f"OCG event {event_id} has no public slug yet.")
         return f"{self.base_url}{OCG_GROUP_PATH}/event/{slug}"
 
 
-def sync_ocg(client: OcgClient, events: list[dict], state: dict, today: date) -> list[str]:
+def sync_ocg(client: OcgClient, events: list[dict], state: dict, today: date,
+             dry_run: bool = False) -> list[str]:
     """Create or update every changed upcoming event. Returns a change log."""
     changes = []
     category_id = None
     for event in upcoming(events, "ocg", today):
         key = str(event["id"])
-        entry = state.setdefault(key, {})
+        entry = state.get(key, {})
         category_id = category_id or client.category_id()
         form = ocg_form(event, category_id)
         digest = fingerprint(form)
         if entry.get("ocg_hash") == digest and event.get("ocg_link"):
             continue
 
-        if entry.get("ocg_event_id"):
-            client.update(entry["ocg_event_id"], form)
+        event_id = entry.get("ocg_event_id") or client.find_event(page_url(event))
+        if dry_run:
+            action = f"update OCG event {event_id}" if event_id else "create an OCG event"
+            changes.append(f"Would {action} for #{key}")
+            continue
+
+        entry = state.setdefault(key, {})
+        if event_id:
+            details = client.details(event_id)
+            client.update(event_id, form + ocg_kept_fields(details))
+            published = bool(details.get("published"))
             changes.append(f"Updated OCG event for #{key}")
         else:
-            # Record the id before anything else can fail, so a retry never duplicates
-            entry["ocg_event_id"] = client.create(form)
+            event_id = client.create(form + ocg_ticket_fields())
+            published = False
             changes.append(f"Created OCG event for #{key}")
-        if not entry.get("ocg_published"):
-            client.publish(entry["ocg_event_id"])
-            entry["ocg_published"] = True
+        entry["ocg_event_id"] = event_id
+        if not published:
+            client.publish(event_id)
         entry["ocg_hash"] = digest
 
-        link = client.public_url(entry["ocg_event_id"])
+        link = client.public_url(event_id)
         if event.get("ocg_link") != link:
             write_event_field(event["id"], "ocg_link", link)
             event["ocg_link"] = link
@@ -432,6 +583,8 @@ def sync_meetup_issues(pending: list[dict]) -> list[str]:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--today", type=date.fromisoformat, default=None)
+    parser.add_argument("--dry-run", action="store_true",
+                        help="report what `ocg` and `meetup-issues` would change, change nothing")
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("ocg", help="create/update upcoming events on ocgroups.dev")
     sub.add_parser("meetup-issues", help="open/refresh/close Meetup sync issues")
@@ -450,12 +603,19 @@ def main() -> int:
             client = OcgClient(os.environ["OCG_SESSION"])
             client.select_group()
             state = load_state()
-            try:
-                changes = sync_ocg(client, load_events(), state, today)
-            finally:
-                save_state(state)
+            if args.dry_run:
+                changes = sync_ocg(client, load_events(), state, today, dry_run=True)
+            else:
+                try:
+                    changes = sync_ocg(client, load_events(), state, today)
+                finally:
+                    save_state(state)
         elif args.command == "meetup-issues":
-            changes = sync_meetup_issues(meetup_pending(load_events(), load_state(), today))
+            pending = meetup_pending(load_events(), load_state(), today)
+            if args.dry_run:
+                changes = [f"Meetup still needs #{brief['id']} ({brief['action']})" for brief in pending]
+            else:
+                changes = sync_meetup_issues(pending)
         elif args.command == "meetup-pending":
             pending = meetup_pending(load_events(), load_state(), today)
             if args.ids:

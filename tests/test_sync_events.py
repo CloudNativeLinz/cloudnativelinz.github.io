@@ -2,9 +2,10 @@ import os
 import sys
 import tempfile
 import unittest
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 from unittest import mock
+from zoneinfo import ZoneInfo
 
 import yaml
 
@@ -50,24 +51,56 @@ EVENTS_YAML = """---
 
 
 class FakeOcg:
+    """In-memory stand-in for OcgClient that remembers the events it holds."""
+
     def __init__(self):
         self.created, self.updated, self.published = [], [], []
+        self.events = {}
 
     def category_id(self):
         return "11111111-1111-1111-1111-111111111111"
 
+    def find_event(self, marker):
+        return next((event_id for event_id, details in self.events.items()
+                     if marker in details["description"]), None)
+
+    def details(self, event_id):
+        return self.events[event_id]
+
     def create(self, form):
         self.created.append(dict(form))
-        return f"00000000-0000-0000-0000-00000000000{len(self.created)}"
+        event_id = f"00000000-0000-0000-0000-00000000000{len(self.created)}"
+        self.events[event_id] = {"description": dict(form)["description"], "published": False,
+                                 "slug": f"slug{len(self.created)}"}
+        return event_id
 
     def update(self, event_id, form):
         self.updated.append((event_id, dict(form)))
 
     def publish(self, event_id):
         self.published.append(event_id)
+        self.events[event_id]["published"] = True
 
     def public_url(self, event_id):
-        return f"https://ocgroups.dev/cncf/group/cloud-native-linz/event/slug{event_id[-1]}"
+        return f"https://ocgroups.dev/cncf/group/cloud-native-linz/event/{self.events[event_id]['slug']}"
+
+
+class FakeResponse:
+    def __init__(self, status, body=b"", headers=None, url="https://ocgroups.dev/x"):
+        self.status, self.body, self.url = status, body, url
+        self.headers = headers or {}
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+    def geturl(self):
+        return self.url
+
+    def read(self):
+        return self.body
 
 
 class SyncEventsTests(unittest.TestCase):
@@ -139,6 +172,110 @@ class SyncEventsTests(unittest.TestCase):
         self.assertEqual(client.updated[0][1]["meetup_url"],
                          "https://www.meetup.com/cloud-native-linz/events/123/")
         self.assertEqual(len(client.published), 2)
+
+    def test_ocg_create_opens_registration_with_a_free_ticket(self):
+        client = FakeOcg()
+        sync_events.sync_ocg(client, sync_events.load_events(), {}, TODAY)
+        form = client.created[0]
+        self.assertEqual(form["ticket_types_present"], "true")
+        self.assertEqual(form["ticket_types[0][price_windows][0][amount_minor]"], "0")
+        self.assertEqual(form["ticket_types[0][seats_total]"], "100")
+
+    def test_ocg_update_sends_back_what_organizers_manage_in_ocg(self):
+        client, state = FakeOcg(), {}
+        sync_events.sync_ocg(client, sync_events.load_events(), state, TODAY)
+        event_id = state["2"]["ocg_event_id"]
+        starts = int(datetime(2027, 2, 17, 17, 30, tzinfo=ZoneInfo("Europe/Vienna")).timestamp())
+        client.events[event_id] |= {
+            "timezone": "Europe/Vienna",
+            "published": True,
+            "waitlist_enabled": False,
+            "event_reminder_enabled": False,
+            "registration_starts_at": starts - 86400,
+            "tags": ["kubernetes"],
+            "hosts": [{"user_id": "h1", "name": "Host"}],
+            "speakers": [{"user_id": "s1", "featured": True}],
+            "sponsors": [{"group_sponsor_id": "g1", "level": "Gold", "name": "Sponsor"}],
+            "sessions": {"2027-02-17": [{
+                "session_id": "x1", "name": "Talk", "kind": "in-person", "starts_at": starts,
+                "ends_at": starts + 1800, "labels": [{"event_label_id": "l1"}],
+                "speakers": [{"user_id": "s2", "featured": False}],
+            }]},
+        }
+
+        events = sync_events.load_events()
+        events[1]["ends_at"] = "21:00"
+        sync_events.sync_ocg(client, events, state, TODAY)
+
+        sent = client.updated[0][1]
+        self.assertEqual(sent["ends_at"], "2027-02-17T21:00:00")
+        self.assertEqual(sent["hosts[0]"], "h1")
+        self.assertEqual((sent["speakers[0][user_id]"], sent["speakers[0][featured]"]), ("s1", "true"))
+        self.assertEqual(sent["sponsors[0][level]"], "Gold")
+        self.assertEqual(sent["tags[0]"], "kubernetes")
+        self.assertEqual(sent["event_reminder_enabled"], "false")
+        self.assertEqual(sent["registration_starts_at"], "2027-02-16T17:30:00")
+        self.assertEqual(sent["sessions[0][session_id]"], "x1")
+        self.assertEqual(sent["sessions[0][starts_at]"], "2027-02-17T17:30:00")
+        self.assertEqual(sent["sessions[0][ends_at]"], "2027-02-17T18:00:00")
+        self.assertEqual(sent["sessions[0][label_ids][0]"], "l1")
+        self.assertEqual(sent["sessions[0][speakers][0][user_id]"], "s2")
+        self.assertNotIn("ticket_types_present", sent)
+        self.assertEqual(len(client.published), 2)
+
+    def test_ocg_retry_after_lost_state_updates_instead_of_duplicating(self):
+        client = FakeOcg()
+        sync_events.sync_ocg(client, sync_events.load_events(), {}, TODAY)
+        # The commit with the state never reached main: the next run starts from {}
+        sync_events.EVENTS_FILE.write_text(EVENTS_YAML, encoding="utf-8")
+        state = {}
+        sync_events.sync_ocg(client, sync_events.load_events(), state, TODAY)
+        self.assertEqual((len(client.created), len(client.updated)), (2, 2))
+        self.assertEqual(len(client.published), 2)
+        self.assertEqual(state["2"]["ocg_event_id"], "00000000-0000-0000-0000-000000000001")
+
+    def test_ocg_dry_run_changes_nothing(self):
+        client, state = FakeOcg(), {}
+        changes = sync_events.sync_ocg(client, sync_events.load_events(), state, TODAY,
+                                       dry_run=True)
+        self.assertEqual(changes, ["Would create an OCG event for #2",
+                                   "Would create an OCG event for #3"])
+        self.assertEqual((client.created, client.updated, client.published, state), ([], [], [], {}))
+        self.assertEqual(sync_events.EVENTS_FILE.read_text(encoding="utf-8"), EVENTS_YAML)
+
+    def test_ocg_client_rejects_unexpected_responses(self):
+        client = sync_events.OcgClient("id=abc")
+        cases = [
+            (lambda: client.update("e", [("name", "x")]), FakeResponse(200, b"<html>error</html>")),
+            (lambda: client.publish("e"), FakeResponse(200, b"<html>error</html>")),
+            (lambda: client.create([("name", "x")]), FakeResponse(200)),
+            (lambda: client.details("e"), FakeResponse(200, b"<html></html>",
+                                                       {"Content-Type": "text/html"})),
+            (lambda: client.category_id(), FakeResponse(
+                200, b'<option value="11111111-1111-1111-1111-111111111111">Workshop</option>')),
+            (lambda: client.select_group(), FakeResponse(200, url="https://ocgroups.dev/log-in")),
+        ]
+        for call, response in cases:
+            with self.subTest(response=response.body), \
+                    mock.patch("urllib.request.urlopen", return_value=response), \
+                    self.assertRaises(sync_events.SyncError):
+                call()
+
+        with mock.patch("urllib.request.urlopen", return_value=FakeResponse(204)):
+            client.update("e", [("name", "x")])
+            client.publish("e")
+        created = FakeResponse(201, headers={
+            "HX-Location": '{"path":"/dashboard/group/events/22222222-2222-2222-2222-222222222222/update"}'})
+        with mock.patch("urllib.request.urlopen", return_value=created):
+            self.assertEqual(client.create([("name", "x")]), "22222222-2222-2222-2222-222222222222")
+
+    def test_ocg_kept_fields_skip_speakers_of_cfs_sessions(self):
+        fields = dict(sync_events.ocg_kept_fields({"sessions": {"d": [{
+            "session_id": "x1", "name": "Talk", "kind": "in-person", "starts_at": 0,
+            "cfs_submission_id": "c1", "speakers": [{"user_id": "s2"}],
+        }]}}))
+        self.assertEqual(fields["sessions[0][cfs_submission_id]"], "c1")
+        self.assertNotIn("sessions[0][speakers][0][user_id]", fields)
 
     def test_meetup_pending_follows_the_recorded_fingerprint(self):
         pending = sync_events.meetup_pending(sync_events.load_events(), {}, TODAY)

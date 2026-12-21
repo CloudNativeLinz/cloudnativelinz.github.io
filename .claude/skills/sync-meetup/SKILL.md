@@ -11,6 +11,14 @@ invent event details that are not in it.
 
 ## 1. Find what needs syncing
 
+The sync bot commits `ocg_link` and `.github/event-sync-state.json` to `main` in
+the same run that opens the Meetup issue. Start from a fresh `main`, so the
+briefs are current and the files don't conflict later:
+
+```bash
+git fetch origin && git switch -c sync-meetup-<ID> origin/main
+```
+
 ```bash
 python scripts/sync_events.py meetup-pending [ID ...]
 ```
@@ -39,7 +47,7 @@ Set, from the brief:
 | Date, start and end time | `date`, `start_time`, `end_time` (Europe/Vienna) |
 | Location | `venue` (search for the venue name or street address and pick the match in Linz area), or *Online* when `online` is true |
 | Details | `description` (Markdown; keep headings and bold as Meetup formatting) |
-| Featured photo | upload the file at `image` from this repository (only when creating, or when the image changed) |
+| Featured photo | upload the file at `image` from this repository, on every create and update (replace the current photo); the banner is regenerated when the speakers change, and the brief can't tell whether it did |
 
 Leave every other Meetup setting (RSVP limits, questions, hosts, fees) as it is.
 
@@ -63,6 +71,6 @@ This writes `event_link` into `_data/events.yml` and the Meetup fingerprint into
 
 ## 5. Ship it
 
-Commit both files on a new branch and open a pull request titled
+Commit both files on the `sync-meetup-<ID>` branch and open a pull request titled
 `Sync Meetup for event <ID>`. Once it merges, the deploy runs, the OCG sync
 picks up the Meetup link, and the "Meetup sync" issue closes on its own.
