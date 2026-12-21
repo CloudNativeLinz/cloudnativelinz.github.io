@@ -124,7 +124,13 @@ def image_url(event: dict) -> str:
 def meetup_link(event: dict) -> str:
     link = str(event.get("event_link") or "").strip()
     url = urllib.parse.urlparse(link)
-    is_meetup = url.scheme == "https" and url.hostname in ("www.meetup.com", "meetup.com")
+    # Browsers treat a backslash like a slash, so `host\@www.meetup.com` leaves for `host`
+    is_meetup = (
+        url.scheme == "https"
+        and url.hostname in ("www.meetup.com", "meetup.com")
+        and "\\" not in link
+        and url.username is None
+    )
     return link if is_meetup else ""
 
 
@@ -480,6 +486,11 @@ def sync_ocg(client: OcgClient, events: list[dict], state: dict, today: date,
 # --- Meetup ----------------------------------------------------------------------
 
 
+def image_digest(event: dict) -> str:
+    path = Path("images/events") / f"{event['id']}.jpg"
+    return hashlib.sha256(path.read_bytes()).hexdigest() if path.is_file() else ""
+
+
 def meetup_brief(event: dict) -> dict:
     start, end = schedule(event)
     return {
@@ -492,6 +503,7 @@ def meetup_brief(event: dict) -> dict:
         "online": event.get("host") == "online",
         "description": describe(event),
         "image": f"images/events/{event['id']}.jpg",
+        "image_sha256": image_digest(event),
         "meetup_url": meetup_link(event),
     }
 

@@ -130,7 +130,9 @@ class SyncEventsTests(unittest.TestCase):
         link = "https://www.meetup.com/cloud-native-linz/events/1/"
         self.assertEqual(sync_events.meetup_link({"event_link": link}), link)
         for other in ("https://evil.example/meetup.com/x", "https://meetup.com.evil.example/",
-                      "http://www.meetup.com/cloud-native-linz/events/1/", ""):
+                      "http://www.meetup.com/cloud-native-linz/events/1/",
+                      "https://evil.example\\@www.meetup.com/cloud-native-linz/events/1/",
+                      "https://user@www.meetup.com/cloud-native-linz/events/1/", ""):
             self.assertEqual(sync_events.meetup_link({"event_link": other}), "")
 
     def test_set_event_field_only_touches_one_event(self):
@@ -286,6 +288,18 @@ class SyncEventsTests(unittest.TestCase):
         self.assertEqual(sync_events.meetup_pending(events, sync_events.load_state(), TODAY), [])
 
         events[1]["doors_open"] = "18:00"
+        pending = sync_events.meetup_pending(events, sync_events.load_state(), TODAY)
+        self.assertEqual([(b["id"], b["action"]) for b in pending], [(2, "update")])
+
+    def test_meetup_pending_notices_a_replaced_banner(self):
+        Path("images/events").mkdir(parents=True)
+        banner = Path("images/events/2.jpg")
+        banner.write_bytes(b"old")
+        sync_events.mark_meetup_done(2, "https://www.meetup.com/cloud-native-linz/events/123/")
+        events = sync_events.load_events()
+        self.assertEqual(sync_events.meetup_pending(events, sync_events.load_state(), TODAY), [])
+
+        banner.write_bytes(b"new")
         pending = sync_events.meetup_pending(events, sync_events.load_state(), TODAY)
         self.assertEqual([(b["id"], b["action"]) for b in pending], [(2, "update")])
 

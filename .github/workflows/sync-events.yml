@@ -38,6 +38,20 @@ jobs:
         with:
           ref: main
 
+      # Events go public on OCG, so only publish when the site revision they point to is live.
+      # Otherwise run read-only, which still keeps the OCG session alive.
+      - name: Check that main is deployed
+        id: deployed
+        run: |
+          sha=$(git rev-parse HEAD)
+          live=$(gh api "repos/${{ github.repository }}/actions/workflows/jekyll-deploy.yml/runs?head_sha=$sha&status=success" --jq '.total_count')
+          if [[ "$live" -gt 0 ]]; then
+            echo "deployed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::Deployment of $sha has not succeeded yet; running the OCG sync read-only."
+            echo "deployed=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Set up Python
         uses: actions/setup-python@v7
         with:
@@ -49,7 +63,7 @@ jobs:
       - name: Sync events to OCG
         env:
           OCG_SESSION: ${{ secrets.OCG_SESSION }}
-          DRY_RUN: ${{ inputs.dry_run && '--dry-run' || '' }}
+          DRY_RUN: ${{ (inputs.dry_run || steps.deployed.outputs.deployed != 'true') && '--dry-run' || '' }}
         run: python scripts/sync_events.py $DRY_RUN ocg
 
       - name: Commit OCG links and sync state
@@ -77,7 +91,7 @@ jobs:
 
       # Pushes made with GITHUB_TOKEN don't trigger workflows, so redeploy explicitly
       - name: Redeploy the site with the new links
-        if: steps.commit.outputs.pushed == 'true'
+        if: ${{ !cancelled() && steps.commit.outputs.pushed == 'true' }}
         run: gh workflow run jekyll-deploy.yml --ref main
 
       - name: Open, refresh, or close Meetup sync issues
