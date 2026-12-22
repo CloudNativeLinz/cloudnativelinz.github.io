@@ -127,12 +127,10 @@ images are already part of that run's Pages artifact. Manual runs should be
 started on `main`. A no-op event-data comparison does not create a commit.
 
 The generator is installed from the pinned
-[asset-generator commit](https://github.com/CloudNativeLinz/asset-generator/tree/d03d1db1220365986d550ebd22898c83cd535894).
-The upstream change is currently tracked by
-[asset-generator#40](https://github.com/CloudNativeLinz/asset-generator/pull/40);
-that PR must be merged and the pinned commit kept reachable before merging or
-deploying this website change. Update the full commit pin deliberately when
-upgrading the generator.
+[asset-generator commit](https://github.com/CloudNativeLinz/asset-generator/tree/ff09189e3b4a97018c968ef235af57fc61288e6e).
+Pin a full commit from its `main` branch, so it stays reachable, and update the
+pin deliberately when upgrading the generator. Changes to `event_link` and
+`ocg_link` alone don't regenerate images.
 
 Automatic commits require the repository's standard `GITHUB_TOKEN` to have
 `contents: write` and for branch protection/rulesets to permit that token to
