@@ -49,7 +49,15 @@ Set, from the brief:
 | Details | `description` (Markdown; keep headings and bold as Meetup formatting) |
 | Featured photo | upload the file at `image` from this repository, on every create and update (replace the current photo); the banner is regenerated when the speakers change, and the brief can't tell whether it did |
 
-Leave every other Meetup setting (RSVP limits, questions, hosts, fees) as it is.
+Also set these on every event, on create and update. They are not in the brief:
+
+| Meetup field | Value |
+|---|---|
+| Hosts | the signed-in organizer, plus the co-organizers **Jürgen Etzlstorfer** and **Katharina Sick**. Search by name and pick the result marked *Co-organizer*: a second Katharina Sick is listed as *Member* |
+| Topics | always **Cloud Computing**. Once the talks are announced, add the topics that match them (for example *Kubernetes*, *Open Source* or *DevOps*), up to Meetup's maximum of 5. While the talks are still to be announced, select only *Cloud Computing* |
+| Attendee limit | on, set to **40** |
+
+Leave every other Meetup setting (guests, questions, fees) as it is.
 
 ## 3. Confirm before publishing
 
