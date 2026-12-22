@@ -156,9 +156,10 @@ successful deploy, the **Sync events to OCG and Meetup** workflow
   registration opens right away; change the seats or add ticket types in OCG.
 - **Meetup** has no API on our plan, so the workflow opens a `meetup-sync`
   issue per event that needs creating or editing. Run `/sync-meetup <id>` in
-  Claude Code: it fills in Meetup's form in your own signed-in Chrome, asks
-  before publishing, records `event_link`, and opens a PR. The issue closes on
-  its own after that PR is deployed.
+  Claude Code: it fills in Meetup's form in the desktop app's built-in browser
+  (or Claude in Chrome) once you sign in there, asks before publishing, records
+  `event_link`, and opens a PR. The issue closes on its own after that PR is
+  deployed.
 
 Optional event fields: `ends_at: '21:00'` (default is three hours after
 `doors_open`) and `sync_skip: [meetup]` or `sync_skip: [ocg]` to keep an event

@@ -1,12 +1,12 @@
 ---
 name: sync-meetup
-description: Create or update Cloud Native Linz events on Meetup from _data/events.yml, using Claude in Chrome in the organizer's own logged-in browser. Use for "/sync-meetup", "sync meetup", a "Meetup sync" GitHub issue, or after adding/editing an event in _data/events.yml.
+description: Create or update Cloud Native Linz events on Meetup from _data/events.yml, using a browser where the organizer is signed in to Meetup. Use for "/sync-meetup", "sync meetup", a "Meetup sync" GitHub issue, or after adding/editing an event in _data/events.yml.
 ---
 
 # Sync events to Meetup
 
-Meetup has no API on our plan, so this skill fills in Meetup's event form in the
-organizer's own Chrome session. `_data/events.yml` is the source of truth; never
+Meetup has no API on our plan, so this skill fills in Meetup's event form in a
+browser where the organizer is signed in. `_data/events.yml` is the source of truth; never
 invent event details that are not in it.
 
 ## 1. Find what needs syncing
@@ -31,12 +31,18 @@ If `.venv` exists, use `.venv/bin/python`; otherwise run `make setup-python` fir
 
 ## 2. Fill in Meetup, one event at a time
 
-Use Claude in Chrome (load its tools in one ToolSearch call, including
-`file_upload` and `form_input`). The user must already be signed in to
-meetup.com as a Cloud Native Linz organizer; if a sign-in page appears, ask them
-to sign in and wait.
+Use the Claude desktop app's built-in browser (`mcp__Claude_Browser__*`) by
+default: it is separate from the user's own browser, so they only share the
+Meetup session. Use Claude in Chrome only if the built-in browser isn't available
+(for example in the terminal) or the user asks for it, and ask before switching.
+Load the tools in one ToolSearch call, including `file_upload` and `form_input`.
 
-- **create:** open `https://www.meetup.com/cloud-native-linz/events/create/`.
+The user must be signed in to meetup.com as a Cloud Native Linz organizer. If
+they aren't, open `https://www.meetup.com/login/`, ask them to sign in there
+themselves, and wait.
+
+- **create:** open `https://www.meetup.com/cloud-native-linz/schedule/` and choose
+  *Start from scratch*. Close any feature announcement that covers the form.
 - **update:** open the brief's `meetup_url` and choose *Edit event*.
 
 Set, from the brief:
@@ -46,7 +52,7 @@ Set, from the brief:
 | Title | `title` |
 | Date, start and end time | `date`, `start_time`, `end_time` (Europe/Vienna) |
 | Location | `venue` (search for the venue name or street address and pick the match in Linz area), or *Online* when `online` is true |
-| Details | `description` (Markdown; keep headings and bold as Meetup formatting) |
+| Description | `description` (Markdown). Click into the visible editor and type the text, then apply bold, lists and links with its toolbar; it has no heading button, so make headings bold. Don't use `form_input` here: it can fill a hidden Markdown editor and leave the visible description empty. Take a screenshot to check the text is there |
 | Featured photo | upload the file at `image` from this repository, on every create and update (replace the current photo); the banner is regenerated when the speakers change, and the brief can't tell whether it did |
 
 Also set these on every event, on create and update. They are not in the brief:
@@ -56,6 +62,7 @@ Also set these on every event, on create and update. They are not in the brief:
 | Hosts | the signed-in organizer, plus the co-organizers **Jürgen Etzlstorfer** and **Katharina Sick**. Search by name and pick the result marked *Co-organizer*: a second Katharina Sick is listed as *Member* |
 | Topics | always **Cloud Computing**. Once the talks are announced, add the topics that match them (for example *Kubernetes*, *Open Source* or *DevOps*), up to Meetup's maximum of 5. While the talks are still to be announced, select only *Cloud Computing* |
 | Attendee limit | on, set to **40** |
+| Check-in and ticketing | off (Meetup turns it on by default) |
 
 Leave every other Meetup setting (guests, questions, fees) as it is.
 

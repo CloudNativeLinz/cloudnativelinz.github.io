@@ -540,7 +540,7 @@ def issue_body(brief: dict) -> str:
                           f"{venue['venue_zip_code']} {venue['venue_city']}".strip()) if part
     )
     verb = "Create" if brief["action"] == "create" else "Update"
-    target = brief["meetup_url"] or f"{MEETUP_GROUP_URL}/events/create/"
+    target = brief["meetup_url"] or f"{MEETUP_GROUP_URL}/schedule/"
     return (
         f"{verb} this event on Meetup: {target}\n\n"
         f"Run `/sync-meetup {brief['id']}` in Claude Code to fill in the form in your browser. "
