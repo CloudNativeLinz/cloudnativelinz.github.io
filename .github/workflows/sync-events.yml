@@ -37,14 +37,20 @@ jobs:
         uses: actions/checkout@v7
         with:
           ref: main
+          fetch-depth: 2
 
       # Events go public on OCG, so only publish when the site revision they point to is live.
       # Otherwise run read-only, which still keeps the OCG session alive.
+      # A deploy that commits event images publishes that commit, but its run is recorded
+      # under the commit that triggered it: the image commit's parent.
       - name: Check that main is deployed
         id: deployed
         run: |
           sha=$(git rev-parse HEAD)
-          live=$(gh api "repos/${{ github.repository }}/actions/workflows/jekyll-deploy.yml/runs?head_sha=$sha&status=success" --jq '.total_count')
+          if [[ "$(git log -1 --format='%an: %s')" == "github-actions[bot]: Regenerate event images" ]]; then
+            sha=$(git rev-parse HEAD^)
+          fi
+          live=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/jekyll-deploy.yml/runs?head_sha=$sha&status=success" --jq '.total_count')
           if [[ "$live" -gt 0 ]]; then
             echo "deployed=true" >> "$GITHUB_OUTPUT"
           else
