@@ -68,9 +68,12 @@ Leave every other Meetup setting (guests, questions, fees) as it is.
 
 ## 3. Confirm before publishing
 
-Publishing posts publicly and notifies group members. Before clicking
-*Publish* or *Save*, show the user a short summary of what you entered and ask
-for an explicit yes. Only then click it.
+Publishing makes the event public. Before clicking *Publish* or *Save*, show the
+user a short summary of what you entered and ask for an explicit yes. Only then
+click it.
+
+Members are not notified until the event is announced. Meetup offers *Announce it
+now* right after publishing: leave that to the user.
 
 ## 4. Record the result
 
