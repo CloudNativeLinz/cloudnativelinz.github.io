@@ -53,6 +53,19 @@ class GenerateCalendarTests(unittest.TestCase):
         self.assertEqual(start.tzinfo, ZoneInfo("Europe/Berlin"))
         self.assertEqual(end - start, timedelta(hours=3))
 
+    def test_time_ends_at_ends_at_when_set(self):
+        end = self.generate_event(self.event_data | {"ends_at": "21:00"}).decoded("dtend")
+
+        self.assertEqual((end.hour, end.minute), (21, 0))
+
+    def test_rsvp_falls_back_to_ocg_link_and_skips_empty_links(self):
+        ocg_link = "https://ocgroups.dev/cncf/group/cloud-native-linz/event/abc"
+        event = self.generate_event(self.event_data | {"event_link": "", "ocg_link": ocg_link})
+        self.assertIn(f"RSVP: {ocg_link}", str(event["description"]))
+
+        event = self.generate_event(self.event_data | {"event_link": ""})
+        self.assertNotIn("RSVP:", str(event["description"]))
+
     def test_defaults_to_six_pm_and_online_location(self):
         event_data = self.event_data | {"host": "online"}
         event_data.pop("address")
