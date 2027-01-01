@@ -42,7 +42,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           repository: CloudNativeLinz/asset-generator
-          ref: d03d1db1220365986d550ebd22898c83cd535894
+          ref: ff09189e3b4a97018c968ef235af57fc61288e6e
           path: generator
           persist-credentials: false
 

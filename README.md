@@ -127,12 +127,10 @@ images are already part of that run's Pages artifact. Manual runs should be
 started on `main`. A no-op event-data comparison does not create a commit.
 
 The generator is installed from the pinned
-[asset-generator commit](https://github.com/CloudNativeLinz/asset-generator/tree/d03d1db1220365986d550ebd22898c83cd535894).
-The upstream change is currently tracked by
-[asset-generator#40](https://github.com/CloudNativeLinz/asset-generator/pull/40);
-that PR must be merged and the pinned commit kept reachable before merging or
-deploying this website change. Update the full commit pin deliberately when
-upgrading the generator.
+[asset-generator commit](https://github.com/CloudNativeLinz/asset-generator/tree/ff09189e3b4a97018c968ef235af57fc61288e6e).
+Pin a full commit from its `main` branch, so it stays reachable, and update the
+pin deliberately when upgrading the generator. Changes to `event_link` and
+`ocg_link` alone don't regenerate images.
 
 Automatic commits require the repository's standard `GITHUB_TOKEN` to have
 `contents: write` and for branch protection/rulesets to permit that token to
@@ -143,6 +141,55 @@ allow the bot push under the existing policy, and rerun the workflow on
 `main`. Missing or invalid baseline objects also fail explicitly; restore a
 valid `.github/event-images-baseline` before rerunning rather than replacing it
 with the current event-data hash, which could skip pending image changes.
+
+### Syncing events to ocgroups.dev and Meetup
+
+`_data/events.yml` is the only place to add or edit an event. After each
+successful deploy, the **Sync events to OCG and Meetup** workflow
+(`.github/workflows/sync-events.yml`) handles the rest for upcoming events:
+
+- **ocgroups.dev** is synced automatically. The workflow uses the OCG
+  organizer dashboard with an organizer's session, creates and publishes new
+  events, updates changed ones, and writes the public link back as `ocg_link`.
+  The site and the calendar use `ocg_link` for RSVP until a Meetup link exists.
+  New events get one free "General admission" ticket type with 40 seats, so
+  registration opens right away; change the seats or add ticket types in OCG.
+- **Meetup** has no API on our plan, so the workflow opens a `meetup-sync`
+  issue per event that needs creating or editing. Run `/sync-meetup <id>` in
+  Claude Code: it fills in Meetup's form in the desktop app's built-in browser
+  (or Claude in Chrome) once you sign in there, asks before publishing, records
+  `event_link`, and opens a PR. The issue closes on its own after that PR is
+  deployed.
+
+Optional event fields: `ends_at: '21:00'` (default is three hours after
+`doors_open`) and `sync_skip: [meetup]` or `sync_skip: [ocg]` to keep an event
+off a platform. `.github/event-sync-state.json` records what was last sent to
+each platform; don't edit it by hand.
+
+ocgroups.dev only supports Linux Foundation SSO, so the workflow reuses an
+organizer's browser session. To set it up, or when an "Event sync failed" issue
+says the session expired:
+
+1. Open a private browser window, sign in to <https://ocgroups.dev> with an
+   account that organizes the Cloud Native Linz group.
+2. In the browser's developer tools, under Application (Chrome) or Storage
+   (Firefox) → Cookies → `https://ocgroups.dev`, copy the value of the `id`
+   cookie.
+3. Save it as the repository secret `OCG_SESSION`:
+   `gh secret set OCG_SESSION -R CloudNativeLinz/cloudnativelinz.github.io`
+4. Close the window **without signing out**: signing out ends that session.
+
+OCG ends a session after 7 idle days; the workflow runs daily, which keeps it
+alive.
+
+The sync owns an OCG event's name, description, category, type, times, banner,
+Meetup link and venue: edits to those in OCG are overwritten on the next change
+to that event in `_data/events.yml`. Everything else set in OCG (ticket types,
+sessions, hosts, speakers, sponsors, tags, registration settings) is kept.
+
+To check what a run would do without changing anything, start the workflow from
+the Actions tab with **dry_run** ticked (the default for manual runs), or run
+`OCG_SESSION=... python scripts/sync_events.py --dry-run ocg` locally.
 
 ## Event URL Redirects
 

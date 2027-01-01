@@ -1,5 +1,5 @@
 import hashlib
-from datetime import datetime
+from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
 import yaml
@@ -35,9 +35,11 @@ def generate_calendar(events):
         start_dt = event_date.replace(
             hour=start_hour, minute=start_minute, tzinfo=timezone
         )
-        end_dt = event_date.replace(
-            hour=start_hour + 3, minute=start_minute, tzinfo=timezone
-        )
+        if event_data.get("ends_at"):
+            end_hour, end_minute = map(int, str(event_data["ends_at"]).split(":"))
+            end_dt = event_date.replace(hour=end_hour, minute=end_minute, tzinfo=timezone)
+        else:
+            end_dt = start_dt + timedelta(hours=3)
 
         event.add("summary", f"{event_data['title']} - CNCF Linz")
         event.add("dtstart", start_dt)
@@ -55,8 +57,9 @@ def generate_calendar(events):
             for talk in event_data["talks"]:
                 description += f"- {talk['title']} by {talk['speaker']}\n"
         description += f"\nAll information: {event_url}"
-        if "event_link" in event_data:
-            description += f"\n\nRSVP: {event_data['event_link']}"
+        rsvp = event_data.get("event_link") or event_data.get("ocg_link")
+        if rsvp:
+            description += f"\n\nRSVP: {rsvp}"
 
         event.add("description", description)
 

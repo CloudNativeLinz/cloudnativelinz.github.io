@@ -117,12 +117,13 @@
         
         <a class="meta-link" href="{{ "/events/meetup/" | append: event.slug | append: "/" | relative_url }}">All event details</a>
 
-        {% if event.event_link and event.event_link != "" %}
-          <a href="{{ event.event_link }}" class="meta-link meta-link-rsvp" target="_blank" rel="noopener">
+        {% assign rsvp_link = event.event_link | default: event.ocg_link %}
+        {% if rsvp_link and rsvp_link != "" %}
+          <a href="{{ rsvp_link }}" class="meta-link meta-link-rsvp" target="_blank" rel="noopener">
             <svg class="icon" viewBox="0 0 20 20" fill="currentColor">
               <path fill-rule="evenodd" d="M12.586 4.586a2 2 0 112.828 2.828l-3 3a2 2 0 01-2.828 0 1 1 0 00-1.414 1.414 4 4 0 005.656 0l3-3a4 4 0 00-5.656-5.656l-1.5 1.5a1 1 0 101.414 1.414l1.5-1.5zm-5 5a2 2 0 012.828 0 1 1 0 101.414-1.414 4 4 0 00-5.656 0l-3 3a4 4 0 105.656 5.656l1.5-1.5a1 1 0 10-1.414-1.414l-1.5 1.5a2 2 0 11-2.828-2.828l3-3z" clip-rule="evenodd"/>
             </svg>
-            {% if event.event_link contains "meetup.com" %}RSVP on Meetup{% else %}Sign me up!{% endif %}
+            {% if rsvp_link contains "meetup.com" %}RSVP on Meetup{% elsif rsvp_link contains "ocgroups.dev" %}RSVP on ocgroups.dev{% else %}Sign me up!{% endif %}
           </a>
         {% else %}
           <span class="meta-item">

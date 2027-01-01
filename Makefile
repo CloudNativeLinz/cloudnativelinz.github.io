@@ -26,7 +26,7 @@ build:
 
 # Check source files without generating the site
 lint: setup-python
-	@$(VENV)/bin/ruff check --ignore DTZ007 generate_calendar.py tests
+	@$(VENV)/bin/ruff check --ignore DTZ007 generate_calendar.py scripts/sync_events.py tests
 	@$(VENV)/bin/yamllint _config.yml _data/events.yml .github
 	@ruby -cw manage_redirects.rb
 	@ruby -cw _plugins/datapage_redirect_generator.rb
